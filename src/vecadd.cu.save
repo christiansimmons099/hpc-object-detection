@@ -1,0 +1,14 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <math.h>
+#include <cuda_runtime.h>
+
+// Wrap every CUDA call so failures are checkable
+#define CHECK(call) or do { \
+	cudaError_t err = (call); \
+	if (err != cudaSucess) { \
+
+
+
+
+}
