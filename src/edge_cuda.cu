@@ -73,6 +73,7 @@ int main(int argc, char **argv) {
     int tw = argc > 2 ? atoi(argv[2]) : 0;
     int reps = argc > 3 ? atoi(argv[3]) : 5;
     const char *outpath = argc > 4 ? argv[4] : NULL;
+    int pinned = argc > 5 ? atoi(argv[5]) : 0;   // 0 = normal memory, 1 = pinned
 
     int w, h, ch;
     unsigned char *img = stbi_load(argv[1], &w, &h, &ch, 3);
@@ -91,7 +92,15 @@ int main(int argc, char **argv) {
     CHECK(cudaMalloc(&d_cnt, sizeof(unsigned long long)));
     // borders must be 0 like the CPU version (calloc)
     CHECK(cudaMemset(d_b, 0, n)); CHECK(cudaMemset(d_m, 0, n));
-    unsigned char *e = (unsigned char*)calloc(n, 1);
+    unsigned char *e, *src = img;
+    if (pinned) {
+        CHECK(cudaMallocHost(&e, n));            // pinned output buffer
+        memset(e, 0, n);
+        CHECK(cudaMallocHost(&src, n * 3));      // pinned copy of the input image
+        memcpy(src, img, n * 3);                 // one-time copy, outside the timed loop
+    } else {
+        e = (unsigned char*)calloc(n, 1);
+    }
 
     cudaEvent_t ev[7];
     for (int i = 0; i < 7; i++) cudaEventCreate(&ev[i]);
@@ -133,8 +142,8 @@ int main(int argc, char **argv) {
     cudaDeviceProp p; cudaGetDeviceProperties(&p, 0);
     float kern = kg + kb + ks + kt;
     // CSV: impl,gpu,w,h,h2d_ms,gray_ms,blur_ms,sobel_ms,thresh_ms,d2h_ms,kernels_ms,total_ms,edges,hash
-    printf("cuda,\"%s\",%d,%d,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%llu,%llu\n",
-           p.name, w, h, h2d, kg, kb, ks, kt, d2h, kern, h2d + kern + d2h, edges, hash);
+    printf("%s,\"%s\",%d,%d,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%llu,%llu\n",
+           pinned ? "cuda_pinned" : "cuda", p.name, w, h, h2d, kg, kb, ks, kt, d2h, kern, h2d + kern + d2h, edges, hash);
 
     if (outpath) stbi_write_png(outpath, w, h, 1, e, w);
     return 0;
